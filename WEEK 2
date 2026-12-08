@@ -1,0 +1,60 @@
+import random
+import numpy as np
+
+
+def fitness_function(position):
+    x, y = position
+    return x**2 + y**2
+
+
+NUM_PARTICLES = 15
+MAX_ITERATIONS = 50
+w = 0.5
+c1 = 1.5
+c2 = 1.5
+
+positions = [
+    np.array([random.uniform(-10, 10), random.uniform(-10, 10)])
+    for _ in range(NUM_PARTICLES)
+]
+velocities = [
+    np.array([random.uniform(-1, 1), random.uniform(-1, 1)])
+    for _ in range(NUM_PARTICLES)
+]
+
+pbest_positions = [pos.copy() for pos in positions]
+pbest_fitness = [fitness_function(pos) for pos in positions]
+
+gbest_idx = np.argmin(pbest_fitness)
+gbest_position = pbest_positions[gbest_idx].copy()
+gbest_fitness = pbest_fitness[gbest_idx]
+
+for iteration in range(MAX_ITERATIONS):
+    for i in range(NUM_PARTICLES):
+        r1 = random.random()
+        r2 = random.random()
+
+        velocities[i] = (
+            w * velocities[i]
+            + c1 * r1 * (pbest_positions[i] - positions[i])
+            + c2 * r2 * (gbest_position - positions[i])
+        )
+
+        positions[i] = positions[i] + velocities[i]
+        current_fitness = fitness_function(positions[i])
+
+        if current_fitness < pbest_fitness[i]:
+            pbest_fitness[i] = current_fitness
+            pbest_positions[i] = positions[i].copy()
+
+            if current_fitness < gbest_fitness:
+                gbest_fitness = current_fitness
+                gbest_position = positions[i].copy()
+
+    if gbest_fitness < 1e-6:
+        break
+
+print(
+    f"Best (x, y) coordinates: ({gbest_position[0]:.5f}, {gbest_position[1]:.5f})"
+)
+print(f"Minimum function value: {gbest_fitness:.8f}")
