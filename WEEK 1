@@ -1,0 +1,90 @@
+import random
+import numpy as np
+
+np.random.seed(42)
+prices = np.cumsum(np.random.randn(100) * 2) + 100
+
+
+def calculate_fitness(chromosome, prices):
+    fast_window, slow_window = chromosome
+    if fast_window >= slow_window:
+        return -9999.0
+
+    cash = 1000.0
+    shares = 0.0
+    position = 0
+
+    for i in range(slow_window, len(prices)):
+        fma = np.mean(prices[i - fast_window : i])
+        sma = np.mean(prices[i - slow_window : i])
+
+        if fma > sma and position == 0:
+            shares = cash / prices[i]
+            cash = 0.0
+            position = 1
+        elif fma < sma and position == 1:
+            cash = shares * prices[i]
+            shares = 0.0
+            position = 0
+
+    final_value = cash + (shares * prices[-1])
+    return final_value - 1000.0
+
+
+def tournament_selection(population, fitnesses):
+    selected_indices = random.sample(range(len(population)), 3)
+    best_idx = max(selected_indices, key=lambda idx: fitnesses[idx])
+    return population[best_idx]
+
+
+def crossover(parent1, parent2):
+    return [parent1[0], parent2[1]]
+
+
+def mutate(chromosome, mutation_rate=0.2):
+    fast, slow = chromosome
+    if random.random() < mutation_rate:
+        if random.choice([True, False]):
+            fast = random.randint(2, 15)
+        else:
+            slow = random.randint(10, 40)
+
+    if fast >= slow:
+        slow = fast + random.randint(2, 10)
+    return [fast, slow]
+
+
+POP_SIZE = 20
+GENERATIONS = 30
+
+population = []
+for _ in range(POP_SIZE):
+    f = random.randint(2, 15)
+    s = random.randint(f + 1, 40)
+    population.append([f, s])
+
+best_chromosome = None
+best_profit = -float("inf")
+
+for gen in range(GENERATIONS):
+    fitnesses = [calculate_fitness(chrom, prices) for chrom in population]
+
+    for i in range(POP_SIZE):
+        if fitnesses[i] > best_profit:
+            best_profit = fitnesses[i]
+            best_chromosome = population[i]
+
+    new_population = []
+    for _ in range(POP_SIZE):
+        p1 = tournament_selection(population, fitnesses)
+        p2 = tournament_selection(population, fitnesses)
+        child = crossover(p1, p2)
+        child = mutate(child)
+        new_population.append(child)
+
+    population = new_population
+
+print(
+    f"Optimal Windows [Fast, Slow]: {best_chromosome[0]} days, {best_chromosome[1]} days"
+)
+print(f"Maximized Simulated Profit: ${best_profit:.2f}")
