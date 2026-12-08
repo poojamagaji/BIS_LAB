@@ -1,0 +1,128 @@
+from concurrent.futures import ThreadPoolExecutor
+import random
+import numpy as np
+
+NUM_VARS = 10
+NUM_CLAUSES = 25
+R, C = 16, 16
+T_MAX = 100
+PM = 1.0 / NUM_VARS
+
+random.seed(42)
+np.random.seed(42)
+clauses = []
+for _ in range(NUM_CLAUSES):
+    vars_idx = random.sample(range(NUM_VARS), 3)
+    signs = [random.choice([True, False]) for _ in range(3)]
+    clauses.append(list(zip(vars_idx, signs)))
+
+weights = np.ones(NUM_CLAUSES)
+
+
+def evaluate_fitness(assignment):
+    satisfied_weight = 0.0
+    for idx, clause in enumerate(clauses):
+        clause_sat = False
+        for var_idx, sign in clause:
+            val = bool(assignment[var_idx])
+            if (val and sign) or (not val and not sign):
+                clause_sat = True
+                break
+        if clause_sat:
+            satisfied_weight += weights[idx]
+    return satisfied_weight
+
+
+def count_satisfied(assignment):
+    count = 0
+    for clause in clauses:
+        for var_idx, sign in clause:
+            val = bool(assignment[var_idx])
+            if (val and sign) or (not val and not sign):
+                count += 1
+                break
+    return count
+
+
+grid = np.random.binomial(1, 0.5, size=(R, C, NUM_VARS))
+
+
+def get_von_neumann_neighbors(r, c):
+    coords = [
+        (r, c),
+        ((r - 1) % R, c),
+        ((r + 1) % R, c),
+        (r, (c - 1) % C),
+        (r, (c + 1) % C),
+    ]
+    return [grid[nr, nc] for nr, nc in coords]
+
+
+def update_cell(args):
+    r, c, current_grid, fitness_grid = args
+    current = current_grid[r, c].copy()
+    current_fit = fitness_grid[r, c]
+
+    neighbors = get_von_neumann_neighbors(r, c)
+    neighbor_fits = [evaluate_fitness(n) for n in neighbors]
+    x_best = neighbors[np.argmax(neighbor_fits)]
+
+    offspring = np.array(
+        [
+            current[k] if random.random() < 0.5 else x_best[k]
+            for k in range(NUM_VARS)
+        ]
+    )
+
+    for k in range(NUM_VARS):
+        if random.random() < PM:
+            offspring[k] = 1 - offspring[k]
+
+    best_local = offspring.copy()
+    best_local_fit = evaluate_fitness(best_local)
+    for k in range(NUM_VARS):
+        candidate = offspring.copy()
+        candidate[k] = 1 - candidate[k]
+        cand_fit = evaluate_fitness(candidate)
+        if cand_fit > best_local_fit:
+            best_local = candidate
+            best_local_fit = cand_fit
+
+    if best_local_fit >= current_fit:
+        return r, c, best_local
+    return r, c, current
+
+
+best_solution = None
+best_satisfied = 0
+
+for t in range(T_MAX):
+    with ThreadPoolExecutor() as executor:
+        flat_cells = [grid[r, c] for r in range(R) for c in range(C)]
+        flat_fits = list(executor.map(evaluate_fitness, flat_cells))
+
+    fitness_grid = np.array(flat_fits).reshape(R, C)
+
+    for r in range(R):
+        for c in range(C):
+            sat_count = count_satisfied(grid[r, c])
+            if sat_count > best_satisfied:
+                best_satisfied = sat_count
+                best_solution = grid[r, c].copy()
+
+    if best_satisfied == NUM_CLAUSES:
+        break
+
+    tasks = [(r, c, grid, fitness_grid) for r in range(R) for c in range(C)]
+    new_grid = np.zeros_like(grid)
+    with ThreadPoolExecutor() as executor:
+        for r, c, updated_vec in executor.map(update_cell, tasks):
+            new_grid[r, c] = updated_vec
+
+    grid = new_grid
+
+pct = (best_satisfied / NUM_CLAUSES) * 100.0
+print(f"Best Truth Assignment x*: {best_solution.tolist()}")
+print(
+    f"Satisfied Clauses: {best_satisfied}/{NUM_CLAUSES} ({pct:.2f}%)"
+)
